@@ -1,0 +1,101 @@
+# dsh-github-hot · GitHub 热门推荐
+
+给 DSH 加一个每周更新的推荐专栏：侧栏一行「GitHub 热门推荐」，主区一页，
+里面是本期值得装的插件、技能包和项目。每条带推荐星级、能干什么、为什么适合你，
+插件和技能包旁边有「下载安装」按钮，点了直接装，不用去命令行。
+
+位置在「技能中心」下面（`sidebar.panellist` order 31）。
+
+## 页面怎么看
+
+- **特别推荐**：每期最多两条，单独一张卡，带主题色渐变。目录里出现「特别推荐」只凭
+  推荐星级和理由，不凑数；条目总数也不设上限，本期值得几条就放几条。
+- **本期其余推荐**：按推荐星级排的清单，点标题展开「能干什么 / 为什么适合你 / 注意」。
+- **历史期数**：右边栏，每期都留着，点一下就切过去看。
+- **设置**：右上角「设置」，可以关掉自动更新、改周几几点、选点评用的模型。
+
+## 它每周做什么
+
+1. 抓 `awesome-dsh-plugin.com/plugins.json`（一万三千多个 DSH 插件的社区目录）。
+2. 用 GitHub 搜索 API 找近期冒头的技能仓库（`topic:agent-skills` / `topic:claude-skills`）。
+3. 用 GitHub 搜索 API 找近期热门仓库（建仓 120 天内、star 高）。
+4. 去掉已装的、最近 8 期推过的、有风险标记的、跟已有插件重叠的。
+5. 把候选事实交给模型写点评：打 1–5 星、挑出特别推荐、每条写四句短文案。
+6. 存成新一期，写进 `~/.dsh/storages/github-hot/issues/`。
+
+安装规格永远取自抓来的事实（npm 包名+版本、owner/repo），模型只负责评价和措辞，
+不会出现「模型编了个包名，按钮装上去」这种事。
+
+## 消耗估算
+
+| 项目 | 每次 |
+|---|---|
+| 抓取（目录 JSON、GitHub API） | 0 token |
+| 模型输入（系统提示词 + 26 条候选事实） | 约 2–3k token |
+| 模型输出（6–8 条 × 四句短评） | 约 1.5–2k token |
+| **一期合计** | **约 3.5–5k token** |
+
+一年 52 期，约 20 万 token。手动点「立即更新」也算一次。
+
+## 安装 / 卸载
+
+插件是本地源码，用 profile 的 `link:` 依赖接入（和 dsh-screenshot 一样）：
+
+```jsonc
+// ~/.dsh/profiles/desktop/package.json
+{
+  "dependencies": { "dsh-github-hot": "link:D:/Deepseek Harness/插件/dsh-github-hot" },
+  "dsh": { "profile": { "bundles": ["...", "dsh-github-hot"] } }
+}
+```
+
+然后在 profile 目录跑一次 `pnpm install`，重启 DSH 生效。
+
+卸载：把上面两处删掉，再 `pnpm install`、重启。数据不会自己删，要清历史就删
+`~/.dsh/storages/github-hot/`。
+
+## 数据与安全
+
+- 所有数据只存在本机 `~/.dsh/storages/github-hot/`，不上传。
+- 插件自身的 HTTP 接口只接受 `127.0.0.1` 的本机同源请求（校验 Host / Origin /
+  `sec-fetch-site`），别的网页打不进来。
+- 「下载安装」只做两件事：调 DSH 插件管理器 `installBundle(npm包@版本)`，或者跑
+  `npx skills add owner/repo --skill ...`。命令里的仓库名和技能名都先过正则校验。
+- 目录里带能力红线（`capabilityRedLines`）的条目直接不进候选；仓库推荐不提供一键安装，
+  只给链接，自己去看。
+
+## 目录结构
+
+```
+dsh-github-hot/
+├── package.json          # main = lib/index.js，dsh.client 指向 lib/client.js
+├── cordis.patch.yml      # bundle patch：把自己 insert 进配置树
+└── lib/
+    ├── index.js          # 宿主半：HTTP 接口、调度、安装
+    ├── sources.js        # 候选收集：插件目录 + GitHub 搜索
+    ├── curate.js         # 提示词、模型输出解析、兜底生成
+    ├── store.js          # 设置 / 历史期 / 缓存，落在 DSH storages 下
+    ├── client.js         # 浏览器半：侧栏入口 + 主页面 + 样式
+    └── seed/issue-1.json # 首期种子数据（第一次安装时落地一次）
+```
+
+## 接口（宿主半）
+
+前缀 `/github-hot/api`：
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| GET | `/state` | 设置、所有期摘要、最新一期全文、下次更新时间 |
+| GET | `/issue?id=` | 某一期全文（不传 id 取最新） |
+| GET | `/models` | 可用 provider 与模型列表 |
+| POST | `/settings` | 改设置（enabled / weekday / time / provider / model） |
+| POST | `/run` | 立即生成一期（后台跑，接口立刻返回） |
+| POST | `/install` | `{issueId, key}`，装某一条 |
+
+## 已知边界
+
+- GitHub 搜索接口未认证限 10 次/分钟；本插件每期只搜 5 次，够用。设了
+  `GITHUB_TOKEN` 环境变量会自动带上，额度更高。
+- 插件安装没有实时 HMR 时返回 `restart-required`，页面会提示重启。
+- 首次安装会写入 `~/.dsh/storages/github-hot/.seed-installed` 标记，之后再也不会自动
+  复活首期（删了就是删了）。
