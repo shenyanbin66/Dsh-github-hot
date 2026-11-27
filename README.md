@@ -100,5 +100,8 @@ dsh-github-hot/
   `GITHUB_TOKEN` 环境变量会自动带上，额度更高。如果连续手动更新太频繁、被 GitHub
   限流（403），这一期会降级成「插件目录 + 缓存」，质量下降但不报错、不中断更新。
 - 插件安装没有实时 HMR 时返回 `restart-required`，页面会提示重启。
+- 技能安装默认直接 `git clone`；国内网络下 `github.com:443` 经常连不上，这时会自动改用
+  `codeload.github.com` 的 tar.gz 压缩包下载后再本地安装（同样装进 `~/.agents/skills`）。
+  两条路都失败时，错误提示里会带具体原因，方便判断是网络还是仓库问题。
 - 首次安装会写入 `~/.dsh/storages/github-hot/.seed-installed` 标记，之后再也不会自动
   复活首期（删了就是删了）。

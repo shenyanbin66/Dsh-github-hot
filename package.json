@@ -1,6 +1,6 @@
 {
   "name": "dsh-github-hot",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "GitHub 热门推荐 —— DSH 侧栏每周专栏：抓取 GitHub 热项目、DSH 插件与 skill，按推荐星级列出，一键安装，历史可回溯。",
   "type": "module",
   "main": "lib/index.js",
